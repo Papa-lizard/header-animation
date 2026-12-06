@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Header experiment</title>
+  <script>
+    try {
+      const theme = localStorage.getItem('header-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch (error) { /* Storage may be unavailable. */ }
+  </script>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script defer src="art/core.js"></script>
+  <script defer src="art/classic.js"></script>
+  <script defer src="art/strata.js?v=2"></script>
+  <script defer src="art/sketchbook.js?v=2"></script>
+  <script defer src="art/ridgeline.js"></script>
+  <script defer src="art/draft.js?v=1"></script>
+  <script defer src="art/japanese-rise.js?v=8"></script>
+  <script defer src="script.js?v=8"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-image" id="header-image" role="img" aria-label="Generative watercolor landscape header"></div>
+    <nav class="site-nav" aria-label="Example site navigation">
+      <span class="site-name">Example Site</span>
+      <div class="nav-links"><a href="#home">Home</a><a href="#about">About</a><a href="#contact">Contact</a></div>
+    </nav>
+  </header>
+
+  <div class="art-picker">
+    <label for="art">Header art</label>
+    <select id="art">
+      <option value="strata">Strata</option>
+      <option value="sketchbook">Sketchbook</option>
+      <option value="classic">Classic</option>
+      <option value="ridgeline">Ridgeline (Strata header)</option>
+      <option value="draft">Draft</option>
+      <option value="japanese-rise">Japanese Rise</option>
+    </select>
+    <button id="regenerate" type="button">New variation</button>
+    <label for="theme">Theme</label>
+    <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+  </div>
+
+  <section class="layer-inspector" id="layer-inspector" data-layer-background="dark" aria-label="Header layers">
+    <div class="inspector-heading">
+      <h2>Layers</h2>
+      <div class="inspector-controls">
+        <label for="inspect-art">Inspect
+          <select id="inspect-art">
+            <option value="strata">Strata</option>
+            <option value="sketchbook">Sketchbook</option>
+            <option value="classic">Classic</option>
+            <option value="ridgeline">Ridgeline</option>
+            <option value="draft">Draft</option>
+            <option value="japanese-rise">Japanese Rise</option>
+          </select>
+        </label>
+        <label for="layer-background">Preview background
+          <select id="layer-background">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="layer-grid" id="layer-grid"></div>
+  </section>
+
+  <!-- <div class="controls" aria-label="Header controls">
+    <label>Scene
+      <select id="scene">
+        <option value="quiet">Quiet hills</option>
+        <option value="wild">Wild country</option>
+        <option value="technical">Technical terrain</option>
+        <option value="clouds">Cloud studies</option>
+      </select>
+    </label>
+    <label>Height <output id="height-value" for="height">185px</output>
+      <input id="height" type="range" min="100" max="400" step="5" value="185">
+    </label>
+  </div> -->
+</body>
+</html>
