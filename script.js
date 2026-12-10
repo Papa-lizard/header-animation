@@ -24,78 +24,78 @@
   };
   const sceneSelect = document.getElementById('scene');
   const artSelect = document.getElementById('art');
+  const bannerSelect = document.getElementById('banner-select');
+  const regenerateBanner = document.getElementById('regenerate-banner');
   const themeSelect = document.getElementById('theme');
   themeSelect.value = document.documentElement.dataset.theme;
   try {
     const savedArt = localStorage.getItem('header-art');
     const selected = savedArt === 'experiment' ? 'draft' : savedArt;
     if ([...artSelect.options].some(option => option.value === selected)) artSelect.value = selected;
+    const savedBanner = localStorage.getItem('banner-art');
+    if (bannerSelect && [...bannerSelect.options].some(option => option.value === savedBanner)) {
+      bannerSelect.value = savedBanner;
+    }
   } catch (error) { /* Storage may be unavailable. */ }
   let variation = 0;
+  let bannerVariation = 0;
   let lucumrMount = null;
   let draftMount = null;
   let japaneseMount = null;
+  let contourMount = null;
+  let studyMount = null;
+  let bannerMount = null;
   const header = document.getElementById('header-image');
-  const inspectSelect = document.getElementById('inspect-art');
-  const inspector = document.getElementById('layer-inspector');
-  const layerBackground = document.getElementById('layer-background');
-  const layerGrid = document.getElementById('layer-grid');
-  layerBackground.addEventListener('change', () => {
-    inspector.dataset.layerBackground = layerBackground.value;
-  });
+  const banner = document.getElementById('banner-art');
 
-  function layerNote(message) {
-    const note = document.createElement('p');
-    note.className = 'layer-note';
-    note.textContent = message;
-    layerGrid.appendChild(note);
+  function switchBanner() {
+    if (document.body.dataset.layout !== 'banner') return;
+    bannerMount?.destroy();
+    bannerMount = null;
+    const chosen = bannerSelect?.value || 'led-display';
+    banner.setAttribute('aria-label', chosen === 'led-display'
+      ? 'Modular RGB LED matrix display banner'
+      : chosen === 'tree-canopy'
+      ? 'Stylized upward-looking green tree canopy with crown shyness and drifting painted clouds in the sky behind'
+      : 'Abstract banner artwork');
+    const usesEngine = chosen === 'led-display' || chosen === 'tree-canopy';
+    if (regenerateBanner) regenerateBanner.hidden = !usesEngine;
+    if (usesEngine) {
+      bannerMount = ArtEngine.mount(banner, chosen);
+      bannerMount.setVariation(bannerVariation);
+    } else {
+      bannerMount = BannerArt.mount(banner);
+    }
   }
 
-  // Strata and Sketchbook pass us their actual temporary wash/pencil canvases.
-  // Copy immediately: Strata releases its canvases after uploading to WebGL.
-  window.headerLayerInspector = {
-    capture(source, images) {
-      const active = artSelect.value === 'ridgeline' ? 'strata' : artSelect.value;
-      if (source !== active) return;
-      if (layerGrid.dataset.source !== source) {
-        layerGrid.replaceChildren();
-        layerGrid.dataset.source = source;
-        for (const [label] of images) {
-          const figure = document.createElement('figure');
-          figure.className = 'layer-card';
-          const viewport = document.createElement('div');
-          viewport.className = 'layer-viewport';
-          const canvas = document.createElement('canvas');
-          canvas.setAttribute('aria-hidden', 'true');
-          const caption = document.createElement('figcaption');
-          caption.textContent = label;
-          viewport.appendChild(canvas);
-          figure.append(viewport, caption);
-          layerGrid.appendChild(figure);
-        }
-        layerNote(source === 'strata'
-          ? 'Paper, sky, and atmospheric effects are composed in the shader, not separate canvases.'
-          : 'These are the working wash and pencil canvases; the final fade is applied during composition.');
-      }
-      images.forEach(([, image], index) => {
-        const canvas = layerGrid.querySelectorAll('.layer-card canvas')[index];
-        if (!canvas || !image.width || !image.height) return;
-        const scale = Math.min(1, 1600 / image.width);
-        const w = Math.max(1, Math.round(image.width * scale));
-        const h = Math.max(1, Math.round(image.height * scale));
-        if (canvas.width !== w) canvas.width = w;
-        if (canvas.height !== h) canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(image, 0, 0, w, h);
-      });
+  function switchLayout(layout) {
+    if (document.body.dataset.layout === layout) return;
+    if (layout === 'banner') {
+      lucumrMount?.destroy(); lucumrMount = null;
+      draftMount?.destroy(); draftMount = null;
+      japaneseMount?.destroy(); japaneseMount = null;
+      contourMount?.destroy(); contourMount = null;
+      studyMount?.destroy(); studyMount = null;
+      document.body.dataset.layout = 'banner';
+      switchBanner();
+    } else {
+      bannerMount?.destroy(); bannerMount = null;
+      document.body.dataset.layout = 'header';
+      switchArt();
     }
-  };
-
+    document.querySelectorAll('.layout-tab').forEach(tab => {
+      tab.setAttribute('aria-pressed', String(tab.dataset.layout === layout));
+    });
+  }
+  document.querySelectorAll('.layout-tab').forEach(button => {
+    button.addEventListener('click', () => switchLayout(button.dataset.layout));
+  });
   function updateScene() {
     const name = sceneSelect?.value || 'quiet';
     if (draftMount) draftMount.setScene(name, variation);
     if (japaneseMount) japaneseMount.setScene(name, variation);
+    if (contourMount) contourMount.setScene(name, variation);
+    if (studyMount) studyMount.setVariation(variation);
     if (lucumrMount) {
       const scene = scenes[name];
       lucumrMount.setPost({
@@ -107,25 +107,32 @@
   }
 
   function switchArt() {
+    if (document.body.dataset.layout !== 'header') return;
     document.body.dataset.art = artSelect.value;
-    inspectSelect.value = artSelect.value;
     draftMount?.destroy();
     draftMount = null;
     japaneseMount?.destroy();
     japaneseMount = null;
-    layerGrid.replaceChildren();
-    delete layerGrid.dataset.source;
-    if (artSelect.value === 'draft' || artSelect.value === 'japanese-rise') {
+    contourMount?.destroy();
+    contourMount = null;
+    studyMount?.destroy();
+    studyMount = null;
+    header.setAttribute('aria-label', artSelect.value === 'contour-flow'
+      ? 'Animated cyan topographic contour lines on a charcoal background'
+      : artSelect.value === 'water-ripples' ? 'Painterly blue water with two animated droplet ripples'
+      : artSelect.value === 'classic-study' ? 'Pulsing circle learning demo'
+      : 'Generative watercolor landscape header');
+    if (artSelect.value === 'classic-study' || artSelect.value === 'water-ripples') {
       lucumrMount?.destroy();
       lucumrMount = null;
-      if (artSelect.value === 'draft') draftMount = DraftArt.mount(header, layerGrid);
-      else japaneseMount = JapaneseRiseArt.mount(header, layerGrid);
+      studyMount = ArtEngine.mount(header, artSelect.value);
+    } else if (artSelect.value === 'draft' || artSelect.value === 'japanese-rise' || artSelect.value === 'contour-flow') {
+      lucumrMount?.destroy();
+      lucumrMount = null;
+      if (artSelect.value === 'draft') draftMount = DraftArt.mount(header, null);
+      else if (artSelect.value === 'japanese-rise') japaneseMount = JapaneseRiseArt.mount(header, null);
+      else contourMount = ContourFlowArt.mount(header, null);
     } else {
-      if (artSelect.value === 'classic') {
-        layerNote('Classic is drawn in one WebGL shader; it has no separate wash or pencil canvases to display.');
-      } else {
-        layerNote('Rendering layers…');
-      }
       if (lucumrMount) lucumrMount.setVariant(artSelect.value);
       else lucumrMount = LucumrArt.mount({
         header, variant: artSelect.value,
@@ -140,7 +147,14 @@
     switchArt();
   }
   artSelect.addEventListener('change', () => selectArt(artSelect.value));
-  inspectSelect.addEventListener('change', () => selectArt(inspectSelect.value));
+  bannerSelect?.addEventListener('change', () => {
+    try { localStorage.setItem('banner-art', bannerSelect.value); } catch (error) { /* Ignore. */ }
+    switchBanner();
+  });
+  regenerateBanner?.addEventListener('click', () => {
+    bannerVariation++;
+    bannerMount?.setVariation?.(bannerVariation);
+  });
   sceneSelect?.addEventListener('change', updateScene);
   document.getElementById('regenerate')?.addEventListener('click', () => { variation++; updateScene(); });
   themeSelect.addEventListener('change', () => {
