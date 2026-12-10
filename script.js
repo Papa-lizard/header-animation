@@ -68,9 +68,20 @@
     }
   }
 
-  function switchLayout(layout) {
-    if (document.body.dataset.layout === layout) return;
-    if (layout === 'banner') {
+  function layoutFromHash() {
+    return location.hash === '#banner' ? 'banner' : 'header';
+  }
+
+  function switchLayout(layout, { updateHash = true } = {}) {
+    const next = layout === 'banner' ? 'banner' : 'header';
+    const targetHash = `#${next}`;
+    if (updateHash && location.hash !== targetHash) {
+      history.pushState(null, '', targetHash);
+    }
+    if (document.body.dataset.layout === next && (next === 'banner' ? bannerMount : (lucumrMount || draftMount || japaneseMount || contourMount || studyMount))) {
+      return;
+    }
+    if (next === 'banner') {
       lucumrMount?.destroy(); lucumrMount = null;
       draftMount?.destroy(); draftMount = null;
       japaneseMount?.destroy(); japaneseMount = null;
@@ -84,12 +95,14 @@
       switchArt();
     }
     document.querySelectorAll('.layout-tab').forEach(tab => {
-      tab.setAttribute('aria-pressed', String(tab.dataset.layout === layout));
+      tab.setAttribute('aria-pressed', String(tab.dataset.layout === next));
     });
   }
   document.querySelectorAll('.layout-tab').forEach(button => {
     button.addEventListener('click', () => switchLayout(button.dataset.layout));
   });
+  window.addEventListener('hashchange', () => switchLayout(layoutFromHash(), { updateHash: false }));
+  window.addEventListener('popstate', () => switchLayout(layoutFromHash(), { updateHash: false }));
   function updateScene() {
     const name = sceneSelect?.value || 'quiet';
     if (draftMount) draftMount.setScene(name, variation);
@@ -166,5 +179,9 @@
     document.documentElement.style.setProperty('--art-height', `${height.value}px`);
     document.getElementById('height-value').value = `${height.value}px`;
   });
-  switchArt();
+  const initialLayout = layoutFromHash();
+  if (location.hash !== `#${initialLayout}`) {
+    history.replaceState(null, '', `#${initialLayout}`);
+  }
+  switchLayout(initialLayout, { updateHash: false });
 })();
