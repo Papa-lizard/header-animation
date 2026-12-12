@@ -52,13 +52,17 @@
     if (document.body.dataset.layout !== 'banner') return;
     bannerMount?.destroy();
     bannerMount = null;
-    const chosen = bannerSelect?.value || 'led-display';
-    banner.setAttribute('aria-label', chosen === 'led-display'
-      ? 'Modular RGB LED matrix display banner'
+    const chosen = bannerSelect?.value || 'meadow-stream';
+    banner.setAttribute('aria-label', chosen === 'meadow-stream'
+      ? 'Animated winding creek through lush green grasses and yellow wildflowers'
+      : chosen === 'led-flow'
+      ? 'Pure 768 by 256 RGB LED matrix showing vibrant pixel-art orange sunset clouds over a dark treeline and meadow'
+      : chosen === 'led-display'
+      ? 'Pure 384 by 128 LED matrix showing a 3D folded stippled particle orb'
       : chosen === 'tree-canopy'
       ? 'Stylized upward-looking green tree canopy with crown shyness and drifting painted clouds in the sky behind'
       : 'Abstract banner artwork');
-    const usesEngine = chosen === 'led-display' || chosen === 'tree-canopy';
+    const usesEngine = chosen === 'meadow-stream' || chosen === 'led-flow' || chosen === 'led-display' || chosen === 'tree-canopy';
     if (regenerateBanner) regenerateBanner.hidden = !usesEngine;
     if (usesEngine) {
       bannerMount = ArtEngine.mount(banner, chosen);

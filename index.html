@@ -24,8 +24,11 @@
   <script defer src="art/contour-flow.js?v=7"></script>
   <script defer src="banner/banner.js?v=1"></script>
   <script defer src="banner/tree-canopy.js?v=8"></script>
-  <script defer src="banner/led-display.js?v=5"></script>
-  <script defer src="script.js?v=21"></script>
+  <script defer src="banner/meadow-stream.js?v=5"></script>
+  <script defer src="banner/led-grid.js?v=3"></script>
+  <script defer src="banner/led-display.js?v=6"></script>
+  <script defer src="banner/led-flow.js?v=4"></script>
+  <script defer src="script.js?v=25"></script>
 </head>
 <body data-layout="header">
   <header class="site-header">
@@ -33,7 +36,7 @@
       <div class="header-image" id="header-image" role="img" aria-label="Generative watercolor landscape header"></div>
     </div>
     <div class="banner-stage">
-      <div class="banner-art" id="banner-art" role="img" aria-label="Stylized upward-looking green tree canopy with crown shyness and drifting painted clouds in the sky behind"></div>
+      <div class="banner-art" id="banner-art" role="img" aria-label="Animated winding creek through lush green grasses and yellow wildflowers"></div>
     </div>
     <nav class="site-nav" aria-label="Example site navigation">
       <span class="site-name">Example Site</span>
@@ -63,7 +66,9 @@
     <div class="banner-art-controls">
       <label for="banner-select">Banner</label>
       <select id="banner-select">
-        <option value="led-display">LED Display</option>
+        <option value="meadow-stream">Meadow Stream</option>
+        <option value="led-flow">LED Sunset</option>
+        <option value="led-display">LED Orb</option>
         <option value="tree-canopy">Tree Canopy</option>
       </select>
       <button id="regenerate-banner" type="button">New variation</button>
