@@ -10,7 +10,7 @@
       if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
     } catch (error) { /* Storage may be unavailable. */ }
   </script>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=22">
   <script defer src="art/core.js"></script>
   <script defer src="art/classic.js"></script>
   <script defer src="art/artEngine.js?v=2"></script>
@@ -25,10 +25,11 @@
   <script defer src="banner/banner.js?v=1"></script>
   <script defer src="banner/tree-canopy.js?v=8"></script>
   <script defer src="banner/meadow-stream.js?v=5"></script>
+  <script defer src="banner/density-study.js?v=1"></script>
   <script defer src="banner/led-grid.js?v=3"></script>
   <script defer src="banner/led-display.js?v=6"></script>
   <script defer src="banner/led-flow.js?v=4"></script>
-  <script defer src="script.js?v=25"></script>
+  <script defer src="script.js?v=37"></script>
 </head>
 <body data-layout="header">
   <header class="site-header">
@@ -67,10 +68,31 @@
       <label for="banner-select">Banner</label>
       <select id="banner-select">
         <option value="meadow-stream">Meadow Stream</option>
+        <option value="three-meadow">3D Weed Study (Three.js)</option>
+        <option value="density-study">Meadow Density Study</option>
+        <option value="image-splats">Animated Image Splats</option>
+        <option value="synthesized-splats">Synthesized Pixel Meadow</option>
         <option value="led-flow">LED Sunset</option>
         <option value="led-display">LED Orb</option>
         <option value="tree-canopy">Tree Canopy</option>
       </select>
+      <div class="density-controls">
+        <label for="density-mode">Distribution</label>
+        <select id="density-mode">
+          <option value="uniform">Uniform</option>
+          <option value="clustered">Clustered</option>
+          <option value="bank">Bank-weighted</option>
+        </select>
+      </div>
+      <div class="image-splat-controls">
+        <label for="splat-frame">Frame</label>
+        <select id="splat-frame">
+          <option value="cover">Fill banner (crop)</option>
+          <option value="fit">Full image</option>
+        </select>
+        <button id="splat-toggle" type="button">Pause motion</button>
+      </div>
+      <div class="synth-controls"><button id="synth-toggle" type="button">Pause motion</button></div>
       <button id="regenerate-banner" type="button">New variation</button>
     </div>
     <label for="theme">Theme</label>

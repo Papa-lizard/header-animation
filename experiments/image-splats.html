@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image → Pixel Splats | Reference Reconstruction</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e9ece8; color: #17241b; font: 15px/1.45 system-ui, sans-serif; }
+    header { padding: 22px 24px 16px; border-bottom: 1px solid #cbd4cb; background: #f7f9f6; }
+    h1 { margin: 0 0 5px; font-size: 23px; letter-spacing: -.025em; }
+    p { margin: 0; }
+    .intro { color: #45554a; }
+    .metrics { display: flex; flex-wrap: wrap; gap: 8px 26px; padding: 13px 24px; background: #dce5db; font-variant-numeric: tabular-nums; }
+    .metrics strong { color: #143922; }
+    .metrics[data-result="pass"] { background: #d5e9d8; }
+    .metrics[data-result="fail"] { background: #f1d8d5; }
+    .comparison { display: flex; gap: 16px; padding: 16px 24px 32px; width: max-content; min-width: 100%; }
+    .scroller { overflow-x: auto; }
+    figure { width: 613px; flex: none; margin: 0; }
+    figcaption { margin: 0 0 8px; font-weight: 650; }
+    .frame { width: 613px; height: 891px; background: #233624; outline: 1px solid #456047; }
+    img, canvas { display: block; width: 613px; height: 891px; image-rendering: pixelated; }
+    .detail { color: #57665a; font-size: 13px; margin-top: 6px; }
+    .error { color: #822c24; }
+    details { margin: 0 24px 30px; }
+    details canvas { border: 1px solid #666; background: #16211b; }
+  </style>
+  <script type="module" src="image-splats.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Image → pixel splats</h1>
+    <p class="intro">One original PNG pixel → one flat, unlit 1-pixel Three.js point. Native 613 × 891 output; no resampling or effects.</p>
+  </header>
+  <div class="metrics" id="metrics" role="status" aria-live="polite">Reading original PNG bytes…</div>
+  <div class="scroller">
+    <div class="comparison">
+      <figure>
+        <figcaption>Original PNG</figcaption>
+        <div class="frame"><img id="original" src="../assets/reference-landscape.png" width="613" height="891" alt="Original tall meadow and winding water reference"></div>
+        <p class="detail">The downloaded source file, shown at its exact native dimensions.</p>
+      </figure>
+      <figure>
+        <figcaption>One square point per source pixel</figcaption>
+        <div class="frame" id="rendered"></div>
+        <p class="detail">Orthographic, flat plane, no lighting, no texture filtering or post-processing.</p>
+      </figure>
+    </div>
+  </div>
+  <details id="difference" hidden>
+    <summary>Pixel difference map</summary>
+    <p>Red marks pixels where any RGB channel differs from the original PNG bytes.</p>
+    <canvas id="difference-map" width="613" height="891"></canvas>
+  </details>
+</body>
+</html>

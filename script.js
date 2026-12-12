@@ -25,6 +25,16 @@
   const sceneSelect = document.getElementById('scene');
   const artSelect = document.getElementById('art');
   const bannerSelect = document.getElementById('banner-select');
+  const densitySelect = document.getElementById('density-mode');
+  const splatFrame = document.getElementById('splat-frame');
+  const splatToggle = document.getElementById('splat-toggle');
+  const synthToggle = document.getElementById('synth-toggle');
+  const motionPreview = new URLSearchParams(location.search).get('motion');
+  let splatPlaying = motionPreview === 'off' ? false : motionPreview === 'on' ? true
+    : !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  splatToggle.textContent = splatPlaying ? 'Pause motion' : 'Play motion';
+  let synthPlaying = splatPlaying;
+  synthToggle.textContent = synthPlaying ? 'Pause motion' : 'Play motion';
   const regenerateBanner = document.getElementById('regenerate-banner');
   const themeSelect = document.getElementById('theme');
   themeSelect.value = document.documentElement.dataset.theme;
@@ -37,6 +47,12 @@
       bannerSelect.value = savedBanner;
     }
   } catch (error) { /* Storage may be unavailable. */ }
+  const previewBanner = new URLSearchParams(location.search).get('banner');
+  if ([...bannerSelect.options].some(option => option.value === previewBanner)) bannerSelect.value = previewBanner;
+  const previewDensity = new URLSearchParams(location.search).get('density');
+  if ([...densitySelect.options].some(option => option.value === previewDensity)) densitySelect.value = previewDensity;
+  const previewFrame = new URLSearchParams(location.search).get('frame');
+  if ([...splatFrame.options].some(option => option.value === previewFrame)) splatFrame.value = previewFrame;
   let variation = 0;
   let bannerVariation = 0;
   let lucumrMount = null;
@@ -45,6 +61,7 @@
   let contourMount = null;
   let studyMount = null;
   let bannerMount = null;
+  let bannerRequest = 0;
   const header = document.getElementById('header-image');
   const banner = document.getElementById('banner-art');
 
@@ -52,8 +69,24 @@
     if (document.body.dataset.layout !== 'banner') return;
     bannerMount?.destroy();
     bannerMount = null;
+    banner.replaceChildren();
+    banner.removeAttribute('data-loading');
+    banner.removeAttribute('data-unavailable');
+    banner.removeAttribute('data-image-splats');
+    banner.removeAttribute('data-synthesized-splats');
+    banner.removeAttribute('data-frame');
+    const request = ++bannerRequest;
     const chosen = bannerSelect?.value || 'meadow-stream';
-    banner.setAttribute('aria-label', chosen === 'meadow-stream'
+    document.body.dataset.banner = chosen;
+    banner.setAttribute('aria-label', chosen === 'synthesized-splats'
+      ? 'New full-width winding meadow scene synthesized from reference image pixels, animated as splats'
+      : chosen === 'image-splats'
+      ? 'Original meadow image reconstructed as animated pixel splats, with a drifting breeze and water shimmer'
+      : chosen === 'density-study'
+      ? `Static meadow density study: ${densitySelect.value} vegetation around a winding creek`
+      : chosen === 'three-meadow'
+      ? 'Fine-pixel Three.js study of two static wild plants with detailed leaves and yellow florets'
+      : chosen === 'meadow-stream'
       ? 'Animated winding creek through lush green grasses and yellow wildflowers'
       : chosen === 'led-flow'
       ? 'Pure 768 by 256 RGB LED matrix showing vibrant pixel-art orange sunset clouds over a dark treeline and meadow'
@@ -64,7 +97,74 @@
       : 'Abstract banner artwork');
     const usesEngine = chosen === 'meadow-stream' || chosen === 'led-flow' || chosen === 'led-display' || chosen === 'tree-canopy';
     if (regenerateBanner) regenerateBanner.hidden = !usesEngine;
-    if (usesEngine) {
+    if (chosen === 'three-meadow') {
+      banner.setAttribute('data-loading', '');
+      banner.textContent = 'Preparing weed study…';
+      import('./banner/three-meadow.js?v=17').then(({ mount }) => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') return;
+        banner.removeAttribute('data-loading');
+        banner.replaceChildren();
+        bannerMount = mount(banner);
+      }).catch(error => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') return;
+        console.error('Three.js weed study unavailable.', error);
+        banner.removeAttribute('data-loading');
+        banner.setAttribute('data-unavailable', '');
+        banner.textContent = '3D rendering is unavailable in this browser. Enable WebGL to view the weed study.';
+      });
+    } else if (chosen === 'image-splats') {
+      banner.setAttribute('data-loading', '');
+      banner.textContent = 'Preparing image splats…';
+      import('./banner/animated-image-splats.js?v=3').then(({ mount }) =>
+        mount(banner, { frame: splatFrame.value,
+          isCurrent: () => request === bannerRequest && document.body.dataset.layout === 'banner' })
+      ).then(instance => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') {
+          instance.destroy();
+          return;
+        }
+        banner.removeAttribute('data-loading');
+        bannerMount = instance;
+        bannerMount.setFrame(splatFrame.value);
+        bannerMount.setPlaying(splatPlaying);
+      }).catch(error => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') return;
+        console.error('Animated image splats unavailable.', error);
+        banner.removeAttribute('data-loading');
+        banner.replaceChildren();
+        banner.setAttribute('data-image-splats', '');
+        banner.dataset.frame = splatFrame.value;
+        const image = document.createElement('img');
+        image.src = 'assets/reference-landscape.png';
+        image.alt = '';
+        const warning = document.createElement('div');
+        warning.className = 'splat-warning';
+        warning.textContent = 'Showing the original image. Animated splats require WebGL.';
+        banner.append(image, warning);
+      });
+    } else if (chosen === 'synthesized-splats') {
+      banner.setAttribute('data-loading', '');
+      banner.textContent = 'Synthesizing source-pixel meadow…';
+      import('./banner/synthesized-image-splats.js?v=2').then(({ mount }) =>
+        mount(banner, { isCurrent: () => request === bannerRequest && document.body.dataset.layout === 'banner' })
+      ).then(instance => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') {
+          instance.destroy(); return;
+        }
+        banner.removeAttribute('data-loading');
+        bannerMount = instance;
+        bannerMount.setPlaying(synthPlaying);
+      }).catch(error => {
+        if (request !== bannerRequest || document.body.dataset.layout !== 'banner') return;
+        console.error('Synthesized pixel meadow unavailable.', error);
+        banner.removeAttribute('data-loading');
+        banner.setAttribute('data-unavailable', '');
+        banner.textContent = `Scene synthesis unavailable: ${error.message}`;
+      });
+    } else if (chosen === 'density-study') {
+      bannerMount = DensityStudyArt.mount(banner);
+      bannerMount.setMode(densitySelect.value);
+    } else if (usesEngine) {
       bannerMount = ArtEngine.mount(banner, chosen);
       bannerMount.setVariation(bannerVariation);
     } else {
@@ -94,6 +194,7 @@
       document.body.dataset.layout = 'banner';
       switchBanner();
     } else {
+      ++bannerRequest;
       bannerMount?.destroy(); bannerMount = null;
       document.body.dataset.layout = 'header';
       switchArt();
@@ -167,6 +268,25 @@
   bannerSelect?.addEventListener('change', () => {
     try { localStorage.setItem('banner-art', bannerSelect.value); } catch (error) { /* Ignore. */ }
     switchBanner();
+  });
+  densitySelect?.addEventListener('change', () => {
+    if (bannerSelect.value !== 'density-study') return;
+    banner.setAttribute('aria-label', `Static meadow density study: ${densitySelect.value} vegetation around a winding creek`);
+    bannerMount?.setMode?.(densitySelect.value);
+  });
+  splatFrame?.addEventListener('change', () => {
+    bannerMount?.setFrame?.(splatFrame.value);
+    if (bannerSelect.value === 'image-splats') banner.dataset.frame = splatFrame.value;
+  });
+  splatToggle?.addEventListener('click', () => {
+    splatPlaying = !splatPlaying;
+    splatToggle.textContent = splatPlaying ? 'Pause motion' : 'Play motion';
+    bannerMount?.setPlaying?.(splatPlaying);
+  });
+  synthToggle?.addEventListener('click', () => {
+    synthPlaying = !synthPlaying;
+    synthToggle.textContent = synthPlaying ? 'Pause motion' : 'Play motion';
+    bannerMount?.setPlaying?.(synthPlaying);
   });
   regenerateBanner?.addEventListener('click', () => {
     bannerVariation++;
