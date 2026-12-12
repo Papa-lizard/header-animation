@@ -1,11 +1,11 @@
-// Source-pixel scene synthesis. A new landscape is quilted from the original
-// PNG's meadow, flower, bank and water patches, then rendered as animated splats.
-// This does not stretch, mirror, tile or paste the complete portrait image.
+// Exemplar-guided outpainting. Keep the source's river and bank structure as
+// spatial anchors; synthesize the new width from large, overlapping source
+// patterns. The portrait is never scaled, mirrored or tiled into the banner.
 import * as THREE from '../vendor/three.module.js';
 import { decodePNG, buildClouds, baseMaterial, overlayMaterial } from './animated-image-splats.js';
 
 const sourceURL = new URL('../assets/reference-landscape.png', import.meta.url);
-const SIZE = 32, OVERLAP = 8, STEP = SIZE - OVERLAP;
+const PATCH = 128, OVERLAP = 32, CORE_BLEND = 64, STEP = PATCH - OVERLAP;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 function random(seed) {
   return () => {
@@ -15,121 +15,130 @@ function random(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-function classify(r, g, b) {
-  const meadow = b < g * .79 && g > 42;
-  const water = b > g * .72 && g > 63 && Math.abs(g - r) < 52;
-  const dark = g < 105 && b < g * .83 && g > 26;
-  const bloom = r > 110 && g > 103 && b < g * .62 && r > g * .88;
-  return { meadow, water, dark, bloom };
-}
-function patchPools(source) {
-  const pools = { meadow: [], bloom: [], water: [], dark: [] };
+function sourcePatches(source) {
   const { width, height, rgba } = source;
-  for (let y = 0; y <= height - SIZE; y += 6) {
-    for (let x = 0; x <= width - SIZE; x += 6) {
-      let meadow = 0, water = 0, dark = 0, bloom = 0;
-      for (let sy = 2; sy < SIZE; sy += 5) {
-        for (let sx = 2; sx < SIZE; sx += 5) {
-          const i = ((y + sy) * width + x + sx) * 4;
-          const kind = classify(rgba[i], rgba[i + 1], rgba[i + 2]);
-          meadow += kind.meadow; water += kind.water;
-          dark += kind.dark; bloom += kind.bloom;
+  const pools = { left: [], right: [] };
+  // Only exemplar areas made predominantly of meadow may fill meadow gaps.
+  // The river and its actual shore remain anchored in the source region.
+  for (let y = 12; y <= height - PATCH - 12; y += 9) {
+    for (let x = 4; x <= width - PATCH - 4; x += 9) {
+      if (x > 215 && x < width - PATCH - 215) continue;
+      let foliage = 0, water = 0, yellow = 0;
+      for (let dy = 6; dy < PATCH; dy += 12) {
+        for (let dx = 6; dx < PATCH; dx += 12) {
+          const i = ((y + dy) * width + x + dx) * 4;
+          const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+          foliage += b < g * .73 && g > 31;
+          water += b > g * .61 && g > 25 && Math.abs(g - r) < 55;
+          yellow += r > 110 && g > 100 && b < g * .62 && r > g * .88;
         }
       }
-      const total = 36;
-      if (meadow / total > .69) pools.meadow.push({ x, y });
-      if (meadow / total > .46 && bloom / total > .045) pools.bloom.push({ x, y });
-      if (water / total > .72) pools.water.push({ x, y });
-      if (dark / total > .54) pools.dark.push({ x, y });
+      const sampled = Math.ceil((PATCH - 6) / 12) ** 2;
+      if (foliage < sampled * .76 || water > sampled * .045) continue;
+      const side = x < width / 2 ? 'left' : 'right';
+      pools[side].push({ x, y, yellow });
     }
   }
-  if (!pools.meadow.length || !pools.water.length || !pools.dark.length) {
-    throw new Error('The PNG did not yield enough source patches for the new scene');
-  }
-  if (!pools.bloom.length) pools.bloom = pools.meadow;
+  if (!pools.left.length || !pools.right.length) throw new Error('No meadow patterns found in the source PNG');
   return pools;
 }
-function riverDistance(x, y, width, height) {
-  const t = y / height;
-  const center = width * (.50 + .14 * Math.sin(t * 5.3 + 2.45) + .035 * t);
-  const radius = width * (.076 + .02 * t) + 7 * Math.sin(t * 18);
-  return Math.abs(x - center) - radius;
-}
-function choosePool(pools, x, y, width, height, r) {
-  const distance = Math.max(0, riverDistance(x, y, width, height));
-  const near = Math.exp(-distance / (width * .20));
-  const cluster = .5 + .25 * Math.sin(x / 113 + y / 91) + .2 * Math.sin(x / 54 - y / 72);
-  const bloomChance = clamp(.09 + near * (.27 + .34 * cluster) * (x > width * .48 ? 1.25 : .76), .05, .72);
-  return r() < bloomChance ? pools.bloom : pools.meadow;
-}
-function quilt(source, width, height, pools, kind, seed) {
-  const r = random(seed);
-  const output = new Uint8Array(width * height * 3);
-  const { rgba, width: sourceWidth } = source;
-  for (let top = 0; top < height; top += STEP) {
-    for (let left = 0; left < width; left += STEP) {
-      const pool = kind === 'land' ? choosePool(pools, left, top, width, height, r) : pools[kind];
-      let best = pool[Math.floor(r() * pool.length)], bestCost = Infinity;
-      // Adjacent patch colors decide the placement; avoid obvious rectangular seams.
-      for (let tryIndex = 0; tryIndex < 14; tryIndex++) {
-        const candidate = pool[Math.floor(r() * pool.length)];
-        let cost = r() * 450;
-        if (top) {
-          for (let dy = 1; dy < OVERLAP && top + dy < height; dy += 2) {
-            for (let dx = 1; dx < SIZE; dx += 4) {
-              if (left + dx >= width) continue;
-              const dst = ((top + dy) * width + left + dx) * 3;
-              const src = ((candidate.y + dy) * sourceWidth + candidate.x + dx) * 4;
-              cost += Math.abs(output[dst] - rgba[src]) + Math.abs(output[dst + 1] - rgba[src + 1]) + Math.abs(output[dst + 2] - rgba[src + 2]);
-            }
-          }
-        }
-        if (left) {
-          for (let dy = 1; dy < SIZE; dy += 4) {
-            if (top + dy >= height) continue;
-            for (let dx = 1; dx < OVERLAP; dx += 2) {
-              const dst = ((top + dy) * width + left + dx) * 3;
-              const src = ((candidate.y + dy) * sourceWidth + candidate.x + dx) * 4;
-              cost += Math.abs(output[dst] - rgba[src]) + Math.abs(output[dst + 1] - rgba[src + 1]) + Math.abs(output[dst + 2] - rgba[src + 2]);
-            }
-          }
-        }
-        if (cost < bestCost) { best = candidate; bestCost = cost; }
-      }
-      for (let dy = 0; dy < SIZE && top + dy < height; dy++) {
-        for (let dx = 0; dx < SIZE && left + dx < width; dx++) {
-          const dst = ((top + dy) * width + left + dx) * 3;
-          const src = ((best.y + dy) * sourceWidth + best.x + dx) * 4;
-          const alphaX = left ? clamp(dx / OVERLAP, 0, 1) : 1;
-          const alphaY = top ? clamp(dy / OVERLAP, 0, 1) : 1;
-          const alpha = Math.min(alphaX, alphaY);
-          output[dst] = Math.round(output[dst] * (1 - alpha) + rgba[src] * alpha);
-          output[dst + 1] = Math.round(output[dst + 1] * (1 - alpha) + rgba[src + 1] * alpha);
-          output[dst + 2] = Math.round(output[dst + 2] * (1 - alpha) + rgba[src + 2] * alpha);
-        }
-      }
-    }
-  }
-  return output;
-}
-function synthesize(source, width, height, pools) {
-  const meadow = quilt(source, width, height, pools, 'land', 2025);
-  const water = quilt(source, width, height, pools, 'water', 3157);
-  const bank = quilt(source, width, height, pools, 'dark', 7291);
-  const rgba = new Uint8Array(width * height * 4);
+function outpaint(source, width, height, pools) {
+  const { width: sw, height: sh, rgba: pixels } = source;
+  const output = new Uint8Array(width * height * 4);
+  const occupied = new Uint8Array(width * height);
+  const sourceY = clamp(Math.round((sh - height) * .43), 8, Math.max(8, sh - height - 8));
+  const coreWidth = Math.min(width, sw - 8);
+  const sourceX = Math.floor((sw - coreWidth) / 2);
+  const coreLeft = Math.floor((width - coreWidth) / 2), coreRight = coreLeft + coreWidth;
+  // The original structure is the guide, not an enlarged backdrop. At native
+  // size these anchored samples retain the actual river bends and reed detail.
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      // Fine irregularities break up the shore; the bank is a narrow quilted
-      // transition, not a painted outline around the water.
-      const d = riverDistance(x, y, width, height)
-        + 2.8 * Math.sin(y * .14 + x * .032) + 1.7 * Math.sin(y * .29 - x * .071);
-      const layer = d < 0 ? water : d < 7 + 3 * Math.sin(y * .055 + x * .024) ? bank : meadow;
-      const src = (y * width + x) * 3, dst = (y * width + x) * 4;
-      rgba[dst] = layer[src]; rgba[dst + 1] = layer[src + 1];
-      rgba[dst + 2] = layer[src + 2]; rgba[dst + 3] = 255;
+    for (let x = coreLeft; x < coreRight; x++) {
+      const src = ((sourceY + y) * sw + sourceX + x - coreLeft) * 4;
+      const dst = (y * width + x) * 4;
+      output[dst] = pixels[src]; output[dst + 1] = pixels[src + 1];
+      output[dst + 2] = pixels[src + 2]; output[dst + 3] = 255;
+      occupied[y * width + x] = 1;
     }
   }
-  return { width, height, rgba };
+  const rng = random(0x15a9c0de);
+  const recent = { left: [], right: [] };
+  function place(side, left, top) {
+    const pool = pools[side];
+    const guideY = sourceY + top;
+    let best = null, bestCost = Infinity;
+    // Choose a large source pattern with the closest existing boundary, and
+    // from a similar height in the source to retain foreground perspective.
+    for (let attempt = 0; attempt < 64; attempt++) {
+      const candidate = pool[Math.floor(rng() * pool.length)];
+      if (Math.abs(candidate.y - guideY) > 125) continue;
+      let cost = 0;
+      let compared = 0;
+      for (let dy = 2; dy < PATCH && top + dy < height; dy += 5) {
+        const gy = top + dy;
+        for (let dx = 2; dx < PATCH; dx += 5) {
+          const gx = left + dx;
+          if (gx < 0 || gx >= width || !occupied[gy * width + gx]) continue;
+          const dst = (gy * width + gx) * 4;
+          const src = ((candidate.y + dy) * sw + candidate.x + dx) * 4;
+          cost += Math.abs(output[dst] - pixels[src]) + Math.abs(output[dst + 1] - pixels[src + 1]) +
+            Math.abs(output[dst + 2] - pixels[src + 2]);
+          compared++;
+        }
+      }
+      if (!compared) continue;
+      cost = cost / compared + Math.abs(candidate.y - guideY) * .17 + rng() * 6;
+      for (const previous of recent[side]) {
+        const distance = Math.hypot(candidate.x - previous.x, candidate.y - previous.y);
+        if (distance < 110) cost += (110 - distance) * .66;
+      }
+      if (cost < bestCost) { best = candidate; bestCost = cost; }
+    }
+    if (!best) {
+      best = pool.reduce((nearest, item) => Math.abs(item.y - guideY) < Math.abs(nearest.y - guideY) ? item : nearest, pool[0]);
+    }
+    recent[side].push(best);
+    if (recent[side].length > 8) recent[side].shift();
+    for (let dy = 0; dy < PATCH && top + dy < height; dy++) {
+      for (let dx = 0; dx < PATCH; dx++) {
+        const gx = left + dx, gy = top + dy;
+        if (gx < 0 || gx >= width) continue;
+        const n = gy * width + gx, dst = n * 4;
+        const src = ((best.y + dy) * sw + best.x + dx) * 4;
+        if (gx >= coreLeft && gx < coreRight) {
+          const inward = side === 'left' ? gx - coreLeft : coreRight - 1 - gx;
+          const alpha = .78 * clamp(1 - (inward + 5 * Math.sin(gy * .055)) / CORE_BLEND, 0, 1)
+            * (top ? clamp(dy / OVERLAP, 0, 1) : 1);
+          output[dst] = Math.round(output[dst] * (1 - alpha) + pixels[src] * alpha);
+          output[dst + 1] = Math.round(output[dst + 1] * (1 - alpha) + pixels[src + 1] * alpha);
+          output[dst + 2] = Math.round(output[dst + 2] * (1 - alpha) + pixels[src + 2] * alpha);
+          continue;
+        }
+        if (occupied[n]) {
+          const inward = side === 'right' ? dx : PATCH - 1 - dx;
+          const alpha = Math.min(clamp(inward / OVERLAP, 0, 1), clamp(dy / OVERLAP, 0, 1));
+          output[dst] = Math.round(output[dst] * (1 - alpha) + pixels[src] * alpha);
+          output[dst + 1] = Math.round(output[dst + 1] * (1 - alpha) + pixels[src + 1] * alpha);
+          output[dst + 2] = Math.round(output[dst + 2] * (1 - alpha) + pixels[src + 2] * alpha);
+        } else {
+          output[dst] = pixels[src]; output[dst + 1] = pixels[src + 1];
+          output[dst + 2] = pixels[src + 2]; output[dst + 3] = 255;
+          occupied[n] = 1;
+        }
+      }
+    }
+  }
+  for (const side of ['left', 'right']) {
+    for (let x = side === 'left' ? coreLeft - (PATCH - CORE_BLEND) : coreRight - CORE_BLEND;
+         side === 'left' ? x + PATCH > 0 : x < width;
+         x += side === 'left' ? -STEP : STEP) {
+      for (let y = 0; y < height; y += STEP) place(side, x, y);
+    }
+  }
+  for (let i = 0; i < occupied.length; i++) {
+    if (!occupied[i] || output[i * 4 + 3] !== 255) throw new Error('Unfilled pixel in meadow outpainting');
+  }
+  return { width, height, rgba: output, coreLeft, coreRight, sourceY };
 }
 
 export async function mount(element, { isCurrent = () => true } = {}) {
@@ -137,7 +146,7 @@ export async function mount(element, { isCurrent = () => true } = {}) {
   if (!response.ok) throw new Error(`Could not read the PNG (${response.status})`);
   const source = await decodePNG(new Uint8Array(await response.arrayBuffer()));
   if (!isCurrent()) throw new Error('Cancelled scene synthesis');
-  const pools = patchPools(source);
+  const pools = sourcePatches(source);
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -170,7 +179,7 @@ export async function mount(element, { isCurrent = () => true } = {}) {
     if (!w || !h || (w === width && h === height)) return;
     cancelAnimationFrame(frameId);
     width = w; height = h;
-    const panorama = synthesize(source, w, h, pools);
+    const panorama = outpaint(source, w, h, pools);
     const clouds = buildClouds(panorama);
     if (staticPoints) {
       scene.remove(staticPoints, movingPoints);
@@ -197,7 +206,8 @@ export async function mount(element, { isCurrent = () => true } = {}) {
           panorama.rgba[a + 2] !== actual[b + 2]) baseMismatch++;
     }
     element.dataset.baseMismatch = String(baseMismatch);
-    element.dataset.sourcePatches = `${pools.meadow.length}/${pools.bloom.length}/${pools.water.length}/${pools.dark.length}`;
+    element.dataset.sourcePatches = `${pools.left.length}/${pools.right.length}`;
+    element.dataset.anchor = `${panorama.coreLeft}-${panorama.coreRight},y${panorama.sourceY}`;
     movingPoints.visible = playing;
     if (playing) { startTime = 0; lastDraw = 0; frameId = requestAnimationFrame(draw); }
   }
@@ -230,6 +240,7 @@ export async function mount(element, { isCurrent = () => true } = {}) {
       element.removeAttribute('data-synthesized-splats');
       element.removeAttribute('data-base-mismatch');
       element.removeAttribute('data-source-patches');
+      element.removeAttribute('data-anchor');
     }
   };
 }

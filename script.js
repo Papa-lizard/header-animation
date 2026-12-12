@@ -79,7 +79,7 @@
     const chosen = bannerSelect?.value || 'meadow-stream';
     document.body.dataset.banner = chosen;
     banner.setAttribute('aria-label', chosen === 'synthesized-splats'
-      ? 'New full-width winding meadow scene synthesized from reference image pixels, animated as splats'
+      ? 'Source-guided wide meadow with the original river bends and flower banks extended by generated source-pixel patterns, animated as splats'
       : chosen === 'image-splats'
       ? 'Original meadow image reconstructed as animated pixel splats, with a drifting breeze and water shimmer'
       : chosen === 'density-study'
@@ -144,8 +144,8 @@
       });
     } else if (chosen === 'synthesized-splats') {
       banner.setAttribute('data-loading', '');
-      banner.textContent = 'Synthesizing source-pixel meadow…';
-      import('./banner/synthesized-image-splats.js?v=2').then(({ mount }) =>
+      banner.textContent = 'Outpainting source-pixel meadow…';
+      import('./banner/synthesized-image-splats.js?v=7').then(({ mount }) =>
         mount(banner, { isCurrent: () => request === bannerRequest && document.body.dataset.layout === 'banner' })
       ).then(instance => {
         if (request !== bannerRequest || document.body.dataset.layout !== 'banner') {
